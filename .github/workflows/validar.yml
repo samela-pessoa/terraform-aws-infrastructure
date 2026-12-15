@@ -1,0 +1,40 @@
+# Valida o ambiente dev sem login na cloud, com o mesmo script da pipeline.
+name: validar
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  AMBIENTE: dev
+  GATES: lint=block testes=block
+  DIR_INFRA: ${{ github.workspace }}/infra
+  DIR_RESULTADOS: ${{ github.workspace }}/resultados
+
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar infraestrutura
+        uses: actions/checkout@v7
+        with:
+          path: infra
+          persist-credentials: false
+      - name: Baixar script da pipeline
+        uses: actions/checkout@v7
+        with:
+          repository: samela-pessoa/infrastructure-terraform-ci-cd
+          ref: main
+          path: templates
+          persist-credentials: false
+      - name: Lint
+        run: sh templates/scripts/terraform.sh lint
+      - name: Validate
+        run: sh templates/scripts/terraform.sh validate
+      - name: Testes
+        run: sh templates/scripts/terraform.sh testes

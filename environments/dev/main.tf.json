@@ -1,0 +1,100 @@
+{
+  "variable": {
+    "empresa": {
+      "type": "string"
+    },
+    "produto": {
+      "type": "string"
+    },
+    "aplicacao": {
+      "type": "string"
+    },
+    "owner": {
+      "type": "string"
+    },
+    "centro_custo": {
+      "type": "string"
+    },
+    "ambiente": {
+      "type": "string"
+    },
+    "vpcs": {
+      "default": {}
+    },
+    "instances": {
+      "default": {}
+    },
+    "eks_clusters": {
+      "default": {}
+    }
+  },
+  "locals": {
+    "tags": {
+      "empresa": "${var.empresa}",
+      "produto": "${var.produto}",
+      "aplicacao": "${var.aplicacao}",
+      "owner": "${var.owner}",
+      "centro-custo": "${var.centro_custo}",
+      "ambiente": "${var.ambiente}",
+      "managed-by": "terraform"
+    }
+  },
+  "data": {
+    "aws_ssm_parameter": {
+      "ami": {
+        "name": "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
+      }
+    }
+  },
+  "resource": {
+    "aws_iam_role": {
+      "iam_role_instance": {
+        "for_each": "${var.instances}",
+        "name": "role-${each.value.name}",
+        "assume_role_policy": "${jsonencode({ Version = \"2012-10-17\", Statement = [{ Effect = \"Allow\", Principal = { Service = \"ec2.amazonaws.com\" }, Action = \"sts:AssumeRole\" }] })}",
+        "tags": "${local.tags}"
+      }
+    },
+    "aws_iam_role_policy_attachment": {
+      "iam_role_policy_attachment_instance": {
+        "for_each": "${var.instances}",
+        "role": "${aws_iam_role.iam_role_instance[each.key].name}",
+        "policy_arn": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+      }
+    },
+    "aws_iam_instance_profile": {
+      "iam_instance_profile": {
+        "for_each": "${var.instances}",
+        "name": "profile-${each.value.name}",
+        "role": "${aws_iam_role.iam_role_instance[each.key].name}",
+        "tags": "${local.tags}"
+      }
+    },
+    "aws_vpc_security_group_ingress_rule": {
+      "vpc_security_group_ingress_rule_eks_api": {
+        "for_each": "${var.eks_clusters}",
+        "security_group_id": "${module.eks_cluster.cluster_security_group_ids[each.key]}",
+        "description": "API do EKS a partir da VPC",
+        "cidr_ipv4": "${var.vpcs[each.value.vpc_key].cidr_block}",
+        "from_port": 443,
+        "to_port": 443,
+        "ip_protocol": "tcp",
+        "tags": "${local.tags}"
+      }
+    }
+  },
+  "module": {
+    "vpc": {
+      "source": "git::https://github.com/samela-pessoa/terraform-aws-modules.git//vpc?ref=v1.0.0",
+      "vpcs": "${{ for k, v in var.vpcs : k => merge(v, { tags = local.tags }) }}"
+    },
+    "instance": {
+      "source": "git::https://github.com/samela-pessoa/terraform-aws-modules.git//instance?ref=v1.0.0",
+      "instances": "${{ for k, v in var.instances : k => merge(v, { tags = local.tags, ami = data.aws_ssm_parameter.ami.insecure_value, subnet_id = module.vpc.subnet_ids[v.subnet_key], iam_instance_profile = aws_iam_instance_profile.iam_instance_profile[k].name }) }}"
+    },
+    "eks_cluster": {
+      "source": "git::https://github.com/samela-pessoa/terraform-aws-modules.git//eks-cluster?ref=v1.0.0",
+      "eks_clusters": "${{ for k, v in var.eks_clusters : k => merge(v, { tags = local.tags, vpc_config = { subnet_ids = [for s in v.subnet_keys : module.vpc.subnet_ids[s]] } }) }}"
+    }
+  }
+}

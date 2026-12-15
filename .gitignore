@@ -1,0 +1,35 @@
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+
+# Overrides locais
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Credenciais / arquivos sensíveis
+*.pem
+*.key
+*.pfx
+*.env
+.env.*
+
+# Logs
+*.log
+
+# Diretórios temporários
+tmp/
+temp/
+
+# VSCode e JetBrains
+.vscode/
+.idea/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
